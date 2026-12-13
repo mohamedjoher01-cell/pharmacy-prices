@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أسعار الأدوية</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--text:#1d2939;--muted:#667085;--primary:#0f766e;--primary-text:#fff;--up:#b42318;--down:#067647;--border:#e4e7ec;--new:#175cd3;--warn:#b54708}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#101828;--card:#1d2939;--text:#f2f4f7;--muted:#98a2b3;--primary:#2dd4bf;--primary-text:#101828;--up:#f97066;--down:#4ade80;--border:#344054;--new:#84caff;--warn:#fdb022}}
+*{box-sizing:border-box}
+body{margin:0;font-family:Tahoma,Arial,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+h1{font-size:1.4rem;margin:0}
+h2{font-size:1.25rem;margin:0 0 4px}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;flex:1;min-width:150px}
+.stat b{display:block;font-size:1.2rem}
+.stat span{color:var(--muted);font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+input[type=search],input[type=text],select{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font-size:.95rem;font-family:inherit}
+input[type=file]{font-family:inherit;color:var(--text);max-width:100%}
+.btn{background:var(--primary);color:var(--primary-text);border:0;padding:10px 18px;border-radius:10px;font-size:.95rem;cursor:pointer;font-family:inherit}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+.btn.danger{background:var(--up);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--border);background:var(--card);color:var(--text);padding:9px 16px;border-radius:10px;cursor:pointer;font-size:.95rem;font-family:inherit}
+.tab.active{background:var(--primary);color:var(--primary-text);border-color:var(--primary)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:16px}
+.company-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;cursor:pointer}
+.company-card:hover{border-color:var(--primary)}
+.cname{font-weight:700;font-size:1.05rem}
+.cmeta{color:var(--muted);font-size:.85rem;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:start;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.85rem}
+.num{text-align:end!important;direction:ltr;white-space:nowrap}
+.sub2{color:var(--muted);font-size:.8rem}
+.det summary{cursor:pointer;color:var(--primary);font-size:.8rem;margin-top:4px}
+.det .sub2{margin-top:4px;line-height:1.8}
+.up{color:var(--up)}
+.down{color:var(--down)}
+.warn{color:var(--warn)}
+.tag{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
+.tag.new{color:var(--new)}
+.msg{margin:4px 0 12px;font-size:.92rem;color:var(--muted);min-height:1.2em}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px}
+.empty{color:var(--muted);text-align:center;padding:24px}
+.scroll{overflow-x:auto}
+.tall{max-height:460px;overflow-y:auto}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.map label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+ul{margin:6px 0;padding-inline-start:20px}
+li{margin:2px 0;font-size:.88rem}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+const KEY2 = 'pharma_prices_v2';
+const KEY1 = 'pharma_prices_v1';
+const UNITS = ['tab','tabs','tablet','tablets','cap','caps','capsule','capsules','amp','ampoule','vial','syrup','bottle','box','strip','pack','pcs','ml','mg','g','gm','tube','sachet','قرص','اقراص','أقراص','كبسولة','كبسولات','امبول','أمبول','فيال','شراب','علبة','شريط','زجاجة','ظرف','عبوة','حبة','جرام','مل'];
+
+const I18N = {
+  ar: {
+    title:'أسعار الأدوية', companiesCount:'عدد الشركات', totalDrugs:'إجمالي الأدوية', lastUpdate:'آخر تحديث',
+    searchAll:'ابحث باسم الدواء في جميع الشركات...', companyPh:'اسم الشركة الجديدة', add:'إضافة',
+    noCompanies:'لا توجد شركات بعد. أضف شركة يدوياً أولاً، ثم ارفع ملف الأسعار.', drugsCount:'دواء', updatedOn:'آخر تحديث', back:'رجوع',
+    batchesCount:'عدد التحديثات', tabDrugs:'قائمة الأدوية', tabUpdated:'الأدوية المحدّثة',
+    colName:'الاسم', colUnit:'الوحدة', colPrice:'السعر', colStatus:'الحالة', colCompany:'الشركة',
+    searchCompany:'ابحث في أدوية هذه الشركة...', results:'عدد النتائج', noResults:'لا توجد نتائج',
+    emptyCompany:'لا توجد أدوية بعد.', batch:'التحديث', updatedCount:'عدد الأدوية المحدّثة',
+    noUpdated:'لا توجد أدوية محدّثة في هذا التحديث', deleteCompany:'حذف الشركة', confirmDelete:'اضغط مرة أخرى للتأكيد',
+    uploadTitle:'رفع ملف أسعار', uploadHint:'الشركات تُضاف يدوياً فقط. اربط كل قسم في الملف بشركة من شركاتك قبل الحفظ.',
+    chooseFile:'اختر ملفاً', formats:'الصيغ المدعومة: PDF، Excel (xlsx / xls)، CSV، TXT، JSON',
+    readFile:'قراءة الملف', reading:'جارِ قراءة الملف...', readPage:'جارِ قراءة الصفحة', openingFile:'جارِ فتح الملف',
+    pdfTimeout:'توقفت القراءة ولم تكتمل في الوقت المتوقع. جرّب ملفاً أصغر، أو حوّله إلى Excel ثم ارفعه.',
+    noRecords:'لم يتم العثور على صفوف صالحة للحفظ. راجع التنبيهات.',
+    idLabel:'عمود المعرف (اختياري)', priceLabel:'عمود السعر (Price)', nameLabel:'عمود الاسم', unitLabel:'عمود الوحدة', auto:'تلقائي',
+    autoOk:'تم التعرف على الأعمدة. راجع المعاينة ثم احفظ.',
+    needChoose:'لم يُتعرف على عمود المعرف أو السعر بشكل مؤكد. اختر الأعمدة من القائمة للمتابعة.',
+    needIdPrice:'يجب تحديد عمود المعرف (ID) وعمود السعر (Price) قبل المتابعة.',
+    rule:'يُكتشف عمود السعر من القيم ذات الفاصلة العشرية مثل 9,000.00. تُحفظ بقية الأعمدة حسب الملف، والمعرف اختياري.',
+    details:'تفاصيل الصف', newTag:'جديد', changedTag:'تغيّر السعر', sameTag:'بدون تغيير',
+    willRecord:'سيتم تسجيل', asUpdated:'دواء كمحدّث في', companiesWord:'شركة', cancel:'إلغاء', save:'حفظ التحديث', saved:'تم حفظ التحديث',
+    companyAdded:'تمت إضافة الشركة', companyExists:'هذه الشركة موجودة مسبقاً', companyDeleted:'تم حذف الشركة',
+    errRead:'حدث خطأ أثناء قراءة الملف: ', errLib:'تعذر تحميل مكتبات قراءة الملفات. تحقق من الاتصال بالإنترنت.',
+    errStorage:'تعذر حفظ البيانات في هذا المتصفح.', none:'—', langBtn:'English',
+    issuesTitle:'تنبيهات تحتاج مراجعتكم', priceOk:'لا توجد تنبيهات.',
+    issueNoId:'{s} / صف {n}: لا يوجد معرف دواء، تم تجاهل الصف',
+    issueNoPrice:'{s} / صف {n}: لا توجد قيمة في عمود السعر، تم تجاهل الصف',
+    issueMulti:'{s} / صف {n}: أكثر من رقم في خانة السعر ({v})، لم يُحفظ',
+    issueNotNum:'{s} / صف {n}: القيمة "{v}" في عمود السعر ليست رقماً، لم تُحفظ',
+    issueNoName:'{s} / صف {n}: السعر {v} بدون اسم دواء، لم يُحفظ',
+    issueTwoReads:'{s} / صف {n}: قراءتان مختلفتان للسعر ({v})، لم يُحفظ',
+    issueDupId:'{s} / صف {n}: المعرف {v} مكرر بقيم مختلفة، لم يُحفظ',
+    issueDupName:'{s} / صف {n}: الاسم "{v}" مكرر بمعرفين مختلفين، لم يُحفظ',
+    issueNameConflict:'{s} / صف {n}: الاسم "{v}" موجود في الشركة بمعرف آخر، لم يُحفظ للمراجعة',
+    rollback:'التراجع عن آخر تحديث', rollbackHint:'يعيد أسعار هذه الشركة إلى ما قبل آخر تحديث.', rolledBack:'تم التراجع عن آخر تحديث',
+    toExcel:'تحويل إلى Excel وتنزيله', toExcelHint:'يحفظ الجدول كما قرأه البرنامج ليُرفع لاحقاً.',
+    downloaded:'تم تنزيل ملف Excel', downloadFail:'تعذر تنزيل الملف في هذه الصفحة.', noDownload:'التنزيل غير متاح في هذه الصفحة.',
+    sectionUnknown:'قسم غير مسمّى', sectionMapTitle:'ربط أقسام الملف بالشركات', sectionMapHint:'اختر الشركة التي تنتمي إليها كل مجموعة في الملف. الأقسام غير المرتبطة لا تُحفظ.', notLinked:'— غير مرتبط —', searchDb:'ابحث في كل قاعدة البيانات', noMappedSections:'لم تُربط أي مجموعة بشركة بعد. اختر الشركة من قائمة ربط الأقسام ثم احفظ.', noChanges:'لا توجد تغييرات جديدة للحفظ.', issueUnmapped:'{s}: القسم غير مرتبط بشركة، ولم تُحفظ أدويته.'
+  },
+  en: {
+    title:'Drug Prices', companiesCount:'Companies', totalDrugs:'Total drugs', lastUpdate:'Last update',
+    searchAll:'Search drug name across all companies...', companyPh:'New company name', add:'Add',
+    noCompanies:'No companies yet. Add a company manually first, then upload a price file.', drugsCount:'drugs', updatedOn:'Updated', back:'Back',
+    batchesCount:'Updates', tabDrugs:'Drug list', tabUpdated:'Updated drugs',
+    colName:'Name', colUnit:'Unit', colPrice:'Price', colStatus:'Status', colCompany:'Company',
+    searchCompany:"Search this company's drugs...", results:'Results', noResults:'No results',
+    emptyCompany:'No drugs yet.', batch:'Update', updatedCount:'Updated drugs',
+    noUpdated:'No updated drugs in this update', deleteCompany:'Delete company', confirmDelete:'Tap again to confirm',
+    uploadTitle:'Upload price file', uploadHint:'Companies are added manually only. Link each section of the file to one of your companies before saving.',
+    chooseFile:'Choose a file', formats:'Supported: PDF, Excel (xlsx / xls), CSV, TXT, JSON',
+    readFile:'Read file', reading:'Reading file...', readPage:'Reading page', openingFile:'Opening file',
+    pdfTimeout:'Reading stopped before it finished. Try a smaller file, or convert it to Excel and upload that.',
+    noRecords:'No valid rows to save. Review the alerts.',
+    idLabel:'ID column (optional)', priceLabel:'Price column', nameLabel:'Name column', unitLabel:'Unit column', auto:'Auto',
+    autoOk:'Columns recognised. Review the preview, then save.',
+    needChoose:'The ID or price column was not recognised with certainty. Choose the columns to continue.',
+    needIdPrice:'The ID and price columns must be chosen before continuing.',
+    rule:'The price column is detected from decimal values such as 9,000.00. Other columns are retained dynamically; a drug ID is optional.',
+    details:'Row details', newTag:'New', changedTag:'Price changed', sameTag:'No change',
+    willRecord:'Will record', asUpdated:'drugs as updated in', companiesWord:'companies', cancel:'Cancel', save:'Save update', saved:'Update saved',
+    companyAdded:'Company added', companyExists:'This company already exists', companyDeleted:'Company deleted',
+    errRead:'Error reading file: ', errLib:'Could not load file readers. Check your internet connection.',
+    errStorage:'Could not save data in this browser.', none:'—', langBtn:'العربية',
+    issuesTitle:'Items to review', priceOk:'No alerts.',
+    issueNoId:'{s} / row {n}: no drug ID, ignored', issueNoPrice:'{s} / row {n}: no price value, ignored',
+    issueMulti:'{s} / row {n}: more than one number in price ({v}), not saved',
+    issueNotNum:'{s} / row {n}: "{v}" in price is not a number, not saved',
+    issueNoName:'{s} / row {n}: price {v} without a drug name, not saved',
+    issueTwoReads:'{s} / row {n}: two reads of the price differ ({v}), not saved',
+    issueDupId:'{s} / row {n}: ID {v} repeated with different values, not saved',
+    issueDupName:'{s} / row {n}: name "{v}" repeated with different IDs, not saved',
+    issueNameConflict:'{s} / row {n}: name "{v}" exists in this company under another ID, not saved',
+    rollback:'Undo last update', rollbackHint:'Restores this company prices to before the last update.', rolledBack:'Last update undone',
+    toExcel:'Convert to Excel and download', toExcelHint:'Saves the table as the site read it.',
+    downloaded:'Excel file downloaded', downloadFail:'Could not download the file on this page.', noDownload:'Downloading is not available on this page.',
+    sectionUnknown:'Unnamed section', sectionMapTitle:'Link file sections to companies', sectionMapHint:'Choose the company each group in the file belongs to. Unlinked sections are not saved.', notLinked:'— not linked —', searchDb:'Search the whole database', noMappedSections:'No section is linked to a company yet. Choose the company from the section linking list, then save.', noChanges:'No new changes to save.', issueUnmapped:'{s}: section not linked to a company, its drugs were not saved.'
+  }
+};
+
+/* ---------- الحالة والتخزين ---------- */
+let state = loadState();
+let ui = { lang: localStorage.getItem('pharma_lang') || 'ar', view:'home', cid:null, tab:'drugs',
+  q:'', q2:'', batchId:null, msg:'', confirmDel:false, busy:false,
+  fileObj:null, src:null, sel:null, pending:null, pendingFile:'', issues:[], issueDrafts:{}, map:{} };
+
+function loadState(){
+  try { const v2 = JSON.parse(localStorage.getItem(KEY2)); if (v2 && v2.companies) return v2; } catch(e){}
+  try {
+    const v1 = JSON.parse(localStorage.getItem(KEY1));
+    if (v1 && v1.items){
+      const id = 'c' + Date.now().toString(36);
+      return { companies: { [id]: { id, name: 'شركة غير محددة', created: Date.now(), drugs: v1.items, batches: v1.batches || [] } } };
+    }
+  } catch(e){}
+  return { companies: {} };
+}
+function saveState(){
+  try { localStorage.setItem(KEY2, JSON.stringify(state)); return true; }
+  catch(e){ ui.msg = t('errStorage'); return false; }
+}
+
+/* ---------- أدوات ---------- */
+function t(k){ return (I18N[ui.lang] && I18N[ui.lang][k]) || k; }
+function fmtT(k, vars){ let s = t(k); Object.keys(vars).forEach(x => { s = s.split('{'+x+'}').join(vars[x]); }); return s; }
+function locale(){ return ui.lang === 'ar' ? 'ar' : 'en'; }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function clean(v){ return String(v == null ? '' : v).replace(/\s+/g,' ').trim(); }
+function norm(s){
+  return String(s).toLowerCase().replace(/[\u064B-\u0652]/g,'')
+    .replace(/[إأآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[®™©]/g,'').replace(/[^a-z0-9\u0600-\u06FF]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function compactNorm(s){ return norm(s).replace(/\s/g,''); }
+function editDistance(a,b){
+  if(a.length>b.length) [a,b]=[b,a];
+  let prev=Array.from({length:a.length+1},(_,i)=>i);
+  for(let j=1;j<=b.length;j++){
+    const cur=[j];
+    for(let i=1;i<=a.length;i++) cur[i]=Math.min(cur[i-1]+1,prev[i]+1,prev[i-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[a.length];
+}
+function drugSearchMatch(name,query){
+  const a=norm(name), b=norm(query);
+  if(!b) return true;
+  if(a.includes(b) || compactNorm(name).includes(compactNorm(query))) return true;
+  return b.split(' ').every(q=>a.split(' ').some(t=>t.startsWith(q) || (q.length>=5 && editDistance(t,q)<=1)));
+}
+
+function drugRecordSearchMatch(drug,query){
+  if(drugSearchMatch(drug.name,query)) return true;
+  const extra=drug.fields && Object.values(drug.fields).join(' ');
+  return !!extra && drugSearchMatch(extra,query);
+}
+function toWestern(s){
+  return String(s).replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660)
+                  .replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x06F0);
+}
+function fmt(n){ return n == null ? '—' : Number(n).toLocaleString('en-US', {maximumFractionDigits:2}); }
+function fmtDate(ts){ return new Date(ts).toLocaleString(locale(), {dateStyle:'medium', timeStyle:'short'}); }
+function isUnit(s){ return UNITS.includes(String(s).toLowerCase().replace(/\./g,'')); }
+function isNumText(v){ const w = toWestern(v == null ? '' : v).trim(); return /^[\d.,\s]+$/.test(w) && /\d/.test(w); }
+function numFrom(v){
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  if (v == null) return null;
+  const s = toWestern(v).replace(/[,\s]/g,'');
+  return /^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : null;
+}
+function sortedCompanies(){ return Object.values(state.companies).sort((a,b) => a.name.localeCompare(b.name, locale())); }
+function findCompanyByName(n){ return Object.values(state.companies).find(c => norm(c.name) === norm(n)) || null; }
+// الشركة المرتبطة يدوياً بقسم الملف
+function compFor(section){ const id = ui.map[section]; return id ? (state.companies[id] || null) : null; }
+function companyStats(c){
+  return { count: Object.keys(c.drugs).length, last: c.batches[0] ? c.batches[0].id : 0, batches: c.batches.length };
+}
+function changeHtml(d){
+  if (d.prev == null) return '<span class="tag new">'+t('newTag')+'</span>';
+  if (d.price > d.prev) return '<span class="up">▲</span>';
+  if (d.price < d.prev) return '<span class="down">▼</span>';
+  return '';
+}
+function statusHtml(r){
+  if (r.status === 'unmapped') return '<span class="tag">'+t('notLinked')+'</span>';
+  if (r.status === 'new') return '<span class="tag new">'+t('newTag')+'</span>';
+  if (r.status === 'changed') return '<span class="'+(r.price > r.prev ? 'up' : 'down')+'">'+fmt(r.prev)+' ← '+fmt(r.price)+'</span>';
+  return '<span class="tag">'+t('sameTag')+'</span>';
+}
+function detailsHtml(f){
+  if (!f) return '';
+  return '<details class="det"><summary>'+t('details')+'</summary><div class="sub2">' +
+    Object.keys(f).map(k => esc(k)+': '+esc(f[k])).join(' · ') + '</div></details>';
+}
+function msgHtml(){ return '<div class="msg" id="gmsg">' + esc(ui.msg) + '</div>'; }
+function setStage(text){ const el = document.getElementById('gmsg'); if (el) el.textContent = text; }
+function withTimeout(p, ms){
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(t('pdfTimeout'))), ms))]);
+}
+
+/* ---------- العرض ---------- */
+function render(){
+  document.documentElement.lang = ui.lang;
+  document.documentElement.dir = ui.lang === 'ar' ? 'rtl' : 'ltr';
+  if (ui.view === 'company' && !state.companies[ui.cid]) ui.view = 'home';
+  document.getElementById('app').innerHTML = ui.view === 'stock' ? stockView() : (ui.view === 'company' ? companyView() : homeView());
+  impRestoreFile();
+  fillHomeResults();
+  fillDrugs();
+  fillUpdated();
+}
+
+function topBar(withBack){
+  return '<div class="top">' +
+    (withBack ? '<button class="btn ghost" data-act="home">'+t('back')+'</button>' : '<h1>'+t('title')+'</h1>') +
+    (withBack ? '' : '<button class="btn" data-act="stock">خانة الجرد</button>') +
+    '<button class="btn ghost" data-act="lang">'+t('langBtn')+'</button></div>';
+}
+
+function homeView(){
+  const cs = sortedCompanies();
+  const total = cs.reduce((n,c) => n + Object.keys(c.drugs).length, 0);
+  const last = cs.reduce((m,c) => Math.max(m, c.batches[0] ? c.batches[0].id : 0), 0);
+  const cards = cs.map(c => {
+    const s = companyStats(c);
+    return '<div class="company-card" data-act="openCompany" data-id="'+c.id+'" role="button" tabindex="0">' +
+      '<div class="cname">'+esc(c.name)+'</div>' +
+      '<div class="cmeta">'+s.count+' '+t('drugsCount')+' · '+(s.last ? t('updatedOn')+': '+esc(fmtDate(s.last)) : t('none'))+'</div></div>';
+  }).join('');
+  return topBar(false) +
+    '<div class="stats">' +
+      '<div class="stat"><b>'+cs.length+'</b><span>'+t('companiesCount')+'</span></div>' +
+      '<div class="stat"><b>'+total+'</b><span>'+t('totalDrugs')+'</span></div>' +
+      '<div class="stat"><b>'+(last ? esc(fmtDate(last)) : t('none'))+'</b><span>'+t('lastUpdate')+'</span></div>' +
+    '</div>' +
+    '<div class="card"><h2 style="font-size:1rem">'+t('searchDb')+'</h2><input type="search" id="q" placeholder="'+t('searchAll')+'" value="'+esc(ui.q)+'"></div>' +
+    '<div id="homeResults"></div>' +
+    msgHtml() +
+    importCardHtml() +
+    '<div class="card"><div class="row">' +
+      '<input type="text" id="newCompany" placeholder="'+t('companyPh')+'">' +
+      '<button class="btn" data-act="addCompany">'+t('add')+'</button>' +
+    '</div></div>' +
+    (cs.length ? '<div class="cards">'+cards+'</div>' : '<div class="empty">'+t('noCompanies')+'</div>');
+}
+
+function companyView(){
+  const c = state.companies[ui.cid];
+  const s = companyStats(c);
+  const tabs = [['drugs','tabDrugs'],['updated','tabUpdated']];
+  let body = '';
+  if (ui.tab === 'drugs'){
+    body = '<div class="card"><input type="search" id="q2" placeholder="'+t('searchCompany')+'" value="'+esc(ui.q2)+'"></div>' +
+      '<div class="card scroll"><table><thead><tr>' +
+      '<th>'+t('colName')+'</th><th>'+t('colUnit')+'</th><th class="num">'+t('colPrice')+'</th>' +
+      '</tr></thead><tbody id="drugBody"></tbody></table>' +
+      '<div id="drugEmpty" class="empty" style="display:none"></div></div>';
+  } else {
+    body = '<div class="card"><div class="row"><label>'+t('batch')+'</label><select id="batchSel"></select></div>' +
+      '<div class="hint" id="updCount"></div><div id="rbBox"></div></div>' +
+      '<div class="card scroll"><table><thead><tr>' +
+      '<th>'+t('colName')+'</th><th>'+t('colUnit')+'</th><th class="num">'+t('colPrice')+'</th>' +
+      '</tr></thead><tbody id="updBody"></tbody></table>' +
+      '<div id="updEmpty" class="empty" style="display:none">'+t('noUpdated')+'</div></div>';
+  }
+  return topBar(true) +
+    '<div class="card"><div class="row between"><div>' +
+      '<h2>'+esc(c.name)+'</h2>' +
+      '<div class="hint">'+s.count+' '+t('drugsCount')+' · '+t('batchesCount')+': '+s.batches+(s.last ? ' · '+t('updatedOn')+': '+esc(fmtDate(s.last)) : '')+'</div>' +
+    '</div><button class="btn danger" data-act="delCompany">'+(ui.confirmDel ? t('confirmDelete') : t('deleteCompany'))+'</button></div></div>' +
+    msgHtml() +
+    '<div class="tabs">' + tabs.map(([k,l]) =>
+      '<button class="tab '+(ui.tab===k?'active':'')+'" data-act="tab" data-tab="'+k+'">'+t(l)+'</button>').join('') + '</div>' +
+    body;
+}
+
+/* ---------- تعبئة القوائم ---------- */
+function fillHomeResults(){
+  const el = document.getElementById('homeResults');
+  if (!el) return;
+  const q = norm(ui.q);
+  if (!q){ el.innerHTML = ''; return; }
+  const rows = [];
+  Object.values(state.companies).forEach(c => Object.values(c.drugs).forEach(d => {
+    if (drugRecordSearchMatch(d,q) || (d.id && String(d.id).includes(q))) rows.push({ d, c });
+  }));
+  rows.sort((a,b) => a.d.name.localeCompare(b.d.name, locale()));
+  el.innerHTML = '<div class="card"><div class="hint">'+t('results')+': '+rows.length+'</div>' +
+    (rows.length ? '<div class="scroll"><table><thead><tr><th>'+t('colName')+'</th><th>'+t('colUnit')+'</th><th class="num">'+t('colPrice')+'</th></tr></thead><tbody>' +
+      rows.slice(0,300).map(({d,c}) => '<tr><td>'+esc(d.name)+'<div class="sub2">'+esc(c.name)+(d.id?' · ID: '+esc(d.id):'')+'</div>'+detailsHtml(d.fields)+'</td><td>'+esc(d.unit||'—')+'</td><td class="num"><b>'+fmt(d.price)+'</b></td></tr>').join('') +
+      '</tbody></table></div>' : '<div class="empty">'+t('noResults')+'</div>') + '</div>';
+}
+
+function fillDrugs(){
+  const body = document.getElementById('drugBody');
+  if (!body) return;
+  const c = state.companies[ui.cid];
+  const q = norm(ui.q2);
+  const list = Object.values(c.drugs).filter(d => !q || drugRecordSearchMatch(d,q))
+    .sort((a,b) => a.name.localeCompare(b.name, locale()));
+  body.innerHTML = list.slice(0,500).map(d =>
+    '<tr><td>'+esc(d.name)+(d.id?'<div class="sub2">ID: '+esc(d.id)+(d.section?' · '+esc(d.section):'')+'</div>':'')+detailsHtml(d.fields)+'</td><td>'+esc(d.unit||'—')+'</td><td class="num"><b>'+fmt(d.price)+'</b></td></tr>').join('');
+  const empty = document.getElementById('drugEmpty');
+  empty.style.display = list.length ? 'none' : 'block';
+  empty.textContent = Object.keys(c.drugs).length ? t('noResults') : t('emptyCompany');
+}
+
+function fillUpdated(){
+  const sel = document.getElementById('batchSel');
+  if (!sel) return;
+  const c = state.companies[ui.cid];
+  if (!c.batches.length){
+    sel.innerHTML = '';
+    document.getElementById('updBody').innerHTML = '';
+    document.getElementById('updCount').textContent = '';
+    document.getElementById('rbBox').innerHTML = '';
+    document.getElementById('updEmpty').style.display = 'block';
+    return;
+  }
+  const bid = (ui.batchId && c.batches.some(b => b.id === ui.batchId)) ? ui.batchId : c.batches[0].id;
+  ui.batchId = bid;
+  sel.innerHTML = c.batches.map(b =>
+    '<option value="'+b.id+'" '+(b.id===bid?'selected':'')+'>'+esc(fmtDate(b.id))+' — '+b.count+' '+t('drugsCount')+(b.file?' · '+esc(b.file):'')+'</option>').join('');
+  const items = Object.values(c.drugs).filter(d => d.batch === bid)
+    .sort((a,b) => a.name.localeCompare(b.name, locale()));
+  document.getElementById('updCount').textContent = t('updatedCount')+': '+items.length;
+  document.getElementById('rbBox').innerHTML = (bid === c.batches[0].id)
+    ? '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="rollback">'+t('rollback')+'</button><span class="hint">'+t('rollbackHint')+'</span></div>' : '';
+  document.getElementById('updBody').innerHTML = items.map(d =>
+    '<tr><td>'+esc(d.name)+'</td><td>'+esc(d.unit||'—')+'</td>' +
+    '<td class="num">'+(d.prev==null ? '' : '<span class="sub2">'+fmt(d.prev)+' ← </span>')+'<b>'+fmt(d.price)+'</b> '+changeHtml(d)+'</td></tr>').join('');
+  document.getElementById('updEmpty').style.display = items.length ? 'none' : 'block';
+}
+
+/* ---------- الأحداث ---------- */
+const app = document.getElementById('app');
+/* ---------- استيراد الملفات: PDF / Excel / CSV / TXT / JSON ---------- */
+const IMP_ACCEPT = '.pdf,.xlsx,.xls,.xlsm,.csv,.txt,.json';
+const IMP_NUM_RE = /^\d{1,3}(,\d{3})*(\.\d{1,2})?$|^\d+(\.\d{1,2})?$/;
+const IMP_NAME_HDR = /name|اسم|الاسم|الإسم|الصنف|الدواء|المنتج|item|product|medicine/i;
+const IMP_PRICE_HDR = /price|سعر|السعر|قيمة|القيمة|whole|retail|w\.?\s?\/?\s?p|r\.?\s?\/?\s?p/i;
+const IMP_UNIT_HDR = /unit|وحدة|الوحدة/i;
+ui.imp = ui.imp || { file:null, rows:null, labels:null, nameIdx:-1, priceIdx:-1, unitIdx:-1, cid:'', showAlerts:false, result:null };
+
+function impCell(v){ return String(v == null ? '' : v).replace(/\s+/g,' ').trim(); }
+
+async function impPdfRows(file){
+  if (!window.pdfjsLib) throw new Error('مكتبة PDF غير محمّلة. تحقق من الاتصال بالإنترنت.');
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const rows = [];
+  for (let p = 1; p <= pdf.numPages; p++){
+    const content = await (await pdf.getPage(p)).getTextContent();
+    const words = content.items.filter(it => it.str && it.str.trim()).map(it => ({
+      s: it.str.trim(), x0: it.transform[4], x1: it.transform[4] + (it.width || 0), top: -it.transform[5] }));
+    words.sort((a,b) => a.top - b.top);
+    const lines = [];
+    words.forEach(w => { const l = lines[lines.length-1]; if (l && Math.abs(l.top - w.top) <= 3) l.ws.push(w); else lines.push({ top: w.top, ws: [w] }); });
+    lines.forEach(l => {
+      l.ws.sort((a,b) => a.x0 - b.x0);
+      const cells = [];
+      let cur = null;
+      l.ws.forEach(w => {
+        const gap = cur ? w.x0 - cur.x1 : 0;
+        const bothNum = cur && /^[\d,.]+$/.test(cur.s) && /^[\d,.]+$/.test(w.s);
+        if (cur && bothNum && gap < 3.5){ cur.s += w.s; cur.x1 = w.x1; }      // أرقام مفرّقة مثل 3 و6 , و000
+        else if (cur && gap < 8){ cur.s += ' ' + w.s; cur.x1 = w.x1; }        // كلمات قريبة في خلية واحدة
+        else { if (cur) cells.push(cur.s); cur = { s: w.s, x1: w.x1 }; }
+      });
+      if (cur) cells.push(cur.s);
+      rows.push(cells);
+    });
+  }
+  return rows;
+}
+
+// يقرأ سطر CSV مع احترام علامات الاقتباس (مثل "12,500.00")
+function impCsvSplit(line){
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++){
+    const ch = line[i];
+    if (ch === '"'){ if (q && line[i+1] === '"'){ cur += '"'; i++; } else q = !q; }
+    else if (ch === ',' && !q){ out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+async function impReadRows(file){
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'pdf') return impPdfRows(file);
+  if (ext === 'xlsx' || ext === 'xls' || ext === 'xlsm'){
+    if (!window.XLSX) throw new Error('مكتبة Excel غير محمّلة. تحقق من الاتصال بالإنترنت.');
+    const wb = XLSX.read(await file.arrayBuffer(), { type:'array' });
+    let rows = [];
+    wb.SheetNames.forEach(n => { rows = rows.concat(XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:'', raw:true })); });
+    return rows;
+  }
+  if (ext === 'csv' || ext === 'txt'){
+    const lines = (await file.text()).split(/\r?\n/).filter(l => l.trim());
+    return lines.map(l => ext === 'csv' ? impCsvSplit(l) : (/[\t;|]/.test(l) ? l.split(/[\t;|]/) : l.trim().split(/\s{2,}/)));
+  }
+  if (ext === 'json'){
+    const d = JSON.parse(await file.text());
+    const arr = Array.isArray(d) ? d : (Object.values(d).find(Array.isArray) || []);
+    const objs = arr.filter(o => o && typeof o === 'object');
+    const keys = [...new Set(objs.flatMap(o => Object.keys(o)))];
+    return [keys, ...objs.map(o => keys.map(k => o[k]))];
+  }
+  throw new Error('صيغة غير مدعومة: ' + ext);
+}
+
+// يحدد صف العناوين (إن وُجد) ويقترح عمود الاسم وعمود السعر
+function impGuess(rows){
+  const clean = rows.filter(r => r && r.some(c => impCell(c) !== ''));
+  let hdr = -1;
+  for (let i = 0; i < Math.min(clean.length, 10); i++){
+    const hits = clean[i].filter(c => IMP_NAME_HDR.test(impCell(c)) || IMP_PRICE_HDR.test(impCell(c))).length;
+    if (hits >= 2){ hdr = i; break; }
+  }
+  const width = Math.max(0, ...clean.map(r => r.length));
+  const labels = [];
+  for (let j = 0; j < width; j++) labels.push(hdr >= 0 ? (impCell(clean[hdr][j]) || ('عمود ' + (j+1))) : ('عمود ' + (j+1)));
+  const data = hdr >= 0 ? clean.slice(hdr + 1) : clean;
+  let nameIdx = labels.findIndex(l => IMP_NAME_HDR.test(l));
+  let priceIdx = labels.findIndex(l => IMP_PRICE_HDR.test(l));
+  let unitIdx = labels.findIndex(l => IMP_UNIT_HDR.test(l));
+  if (nameIdx < 0){ // العمود الأكثر نصوصاً
+    let best = -1, bs = -1;
+    for (let j = 0; j < width; j++){ const n = data.filter(r => /[A-Za-z\u0600-\u06FF]/.test(impCell(r[j])) && !IMP_NUM_RE.test(impCell(r[j]).replace(/\s/g,''))).length; if (n > bs){ bs = n; best = j; } }
+    nameIdx = best;
+  }
+  if (priceIdx < 0){ // العمود الأكثر أرقاماً
+    let best = -1, bs = -1;
+    for (let j = 0; j < width; j++){ const n = data.filter(r => IMP_NUM_RE.test(impCell(r[j]).replace(/\s/g,''))).length; if (n > bs){ bs = n; best = j; } }
+    priceIdx = best;
+  }
+  return { labels, data, nameIdx, priceIdx, unitIdx };
+}
+
+// يحفظ الصفوف المختارة مؤقتاً ويحسب التنبيهات (بلا حفظ في الشركة بعد)
+function impEvaluate(){
+  const im = ui.imp;
+  const alerts = [];
+  const items = [];
+  let unavailable = 0;
+  if (!im.rows || im.nameIdx < 0 || im.priceIdx < 0){ im.result = { items, alerts, unavailable }; return; }
+  im.data.forEach((row, i) => {
+    const name = impCell(row[im.nameIdx]);
+    const raw = impCell(row[im.priceIdx]);
+    const compact = raw.replace(/\s+/g, '');
+    const lineNo = i + 1;
+    if (!name && !raw) return;                              // سطر فارغ أو تذييل
+    if (/^[-—–_.]+$/.test(compact) || compact === ''){       // غير متوفر
+      if (name) unavailable++;
+      return;
+    }
+    if (!IMP_NUM_RE.test(compact)){
+      alerts.push(`صف ${lineNo}: القيمة «${raw}» في عمود السعر ليست رقماً، لم تُحفظ`);
+      return;
+    }
+    if (!name){
+      alerts.push(`صف ${lineNo}: سعر ${raw} بدون اسم دواء، لم يُحفظ`);
+      return;
+    }
+    const price = Math.round(parseFloat(compact.replace(/,/g, '')) * 100) / 100;
+    const unit = im.unitIdx >= 0 ? impCell(row[im.unitIdx]) : '';
+    const fields = {};
+    im.labels.forEach((l, j) => { if (impCell(row[j])) fields[l] = impCell(row[j]); });
+    items.push({ name, unit, price, priceRaw: raw, fields, line: lineNo });
+  });
+  // نفس الاسم مرتين في الملف: نأخذ آخر ورود ونُنبّه
+  const seen = new Map();
+  items.forEach(it => { const k = norm(it.name); if (seen.has(k)) alerts.push(`اسم مكرر في الملف: «${it.name}» (صف ${seen.get(k)} و ${it.line})`); seen.set(k, it.line); });
+  const unique = [...new Map(items.map(it => [norm(it.name), it])).values()];
+  im.result = { items: unique, alerts, unavailable };
+}
+
+function impSave(){
+  const im = ui.imp;
+  if (!im.result || !im.result.items.length){ ui.msg = 'لا توجد أدوية صالحة للحفظ.'; return render(); }
+  const c = state.companies[im.cid];
+  if (!c){ ui.msg = 'اختر الشركة أولاً.'; return render(); }
+  const batchId = Date.now();
+  let count = 0; const changes = [];
+  im.result.items.forEach(it => {
+    const key = 'n:' + norm(it.name);
+    const old = c.drugs[key];
+    const rec = { name: it.name, unit: it.unit, price: it.price, priceRaw: it.priceRaw, fields: it.fields };
+    if (!old){ c.drugs[key] = { ...rec, prev: null, batch: batchId }; count++; changes.push({ name: it.name, old: null, new: it.price }); }
+    else if (old.price !== it.price){ c.drugs[key] = { ...rec, prev: old.price, batch: batchId }; count++; changes.push({ name: it.name, old: old.price, new: it.price }); }
+    else { Object.assign(old, { unit: it.unit, fields: it.fields }); }
+  });
+  if (count){
+    c.batches.unshift({ id: batchId, count, file: im.file ? im.file.name : '', changes: changes.slice(0, 1000) });
+    if (c.batches.length > 50) c.batches.length = 50;
+  }
+  if (saveState()) ui.msg = count ? `تم الحفظ في «${c.name}»: ${count} دواء.` : 'لا توجد تغييرات جديدة للحفظ.';
+  im.file = null; im.rows = null; im.labels = null; im.result = null; im.showAlerts = false;
+  ui.view = 'company'; ui.cid = c.id; ui.tab = 'drugs';
+  render();
+}
+
+function importCardHtml(){
+  const im = ui.imp;
+  const cs = sortedCompanies();
+  let html = '<div class="card"><h2 style="font-size:1rem">استيراد ملف أدوية</h2>' +
+    '<p class="hint" style="margin-top:0">الصيغ المقبولة: PDF، Excel، CSV، TXT، JSON.</p>' +
+    '<div class="row"><input type="file" id="impFile" accept="' + IMP_ACCEPT + '">' +
+    '<button class="btn" data-act="impRead" ' + (im.file ? '' : 'disabled') + '>قراءة الملف</button></div>';
+  if (im.rows){
+    const opt = (idx, auto) => (auto ? '<option value="-1" ' + (idx < 0 ? 'selected' : '') + '>—</option>' : '') +
+      im.labels.map((l, j) => '<option value="' + j + '" ' + (j === idx ? 'selected' : '') + '>' + esc(l) + ' — ' + esc(impCell(im.data[0] ? im.data[0][j] : '')).slice(0, 25) + '</option>').join('');
+    html += '<div class="map" style="margin-top:12px">' +
+      '<div><label>عمود الاسم (name)</label><select id="impName">' + opt(im.nameIdx, true) + '</select></div>' +
+      '<div><label>عمود السعر (price)</label><select id="impPrice">' + opt(im.priceIdx, true) + '</select></div>' +
+      '<div><label>عمود الوحدة (اختياري)</label><select id="impUnit">' + opt(im.unitIdx, true) + '</select></div>' +
+      '<div><label>الشركة</label><select id="impCompany"><option value="">— اختر الشركة —</option>' +
+        cs.map(c => '<option value="' + c.id + '" ' + (c.id === im.cid ? 'selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' +
+      '</div>';
+    const r = im.result || { items: [], alerts: [], unavailable: 0 };
+    html += '<p class="hint">صالحة للحفظ: <b>' + r.items.length + '</b> · غير متوفر: ' + r.unavailable + ' · تنبيهات: ' + r.alerts.length + '</p>';
+    if (r.items.length){
+      html += '<div class="scroll tall" style="margin-top:8px"><table><thead><tr><th>الاسم</th><th>الوحدة</th><th class="num">السعر</th></tr></thead><tbody>' +
+        r.items.slice(0, 15).map(it => '<tr><td>' + esc(it.name) + '</td><td>' + esc(it.unit || '—') + '</td><td class="num"><b>' + fmt(it.price) + '</b></td></tr>').join('') +
+        '</tbody></table></div>';
+      html += '<p class="hint">يظهر أول 15 صفاً فقط للمعاينة.</p>';
+    }
+    if (r.alerts.length){
+      html += '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="impAlerts">' + (im.showAlerts ? 'إخفاء التنبيهات' : 'عرض التنبيهات (' + r.alerts.length + ')') + '</button></div>';
+      if (im.showAlerts) html += '<ul>' + r.alerts.slice(0, 200).map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>';
+    }
+    html += '<div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn ghost" data-act="impCancel">إلغاء</button>' +
+      '<button class="btn" data-act="impSave" ' + (r.items.length && im.cid ? '' : 'disabled') + '>حفظ في الشركة</button></div>';
+  }
+  return html + '</div>';
+}
+
+function impRestoreFile(){
+  const input = document.getElementById('impFile');
+  if (!input || !ui.imp.file) return;
+  try { const dt = new DataTransfer(); dt.items.add(ui.imp.file); input.files = dt.files; } catch(e){}
+}
+
+async function impRead(){
+  const im = ui.imp;
+  if (!im.file) return;
+  ui.msg = 'جارِ قراءة الملف...'; render();
+  try {
+    const rows = await impReadRows(im.file);
+    const g = impGuess(rows);
+    im.rows = rows; im.labels = g.labels; im.data = g.data;
+    im.nameIdx = g.nameIdx; im.priceIdx = g.priceIdx; im.unitIdx = g.unitIdx;
+    im.showAlerts = false;
+    impEvaluate();
+    ui.msg = 'تمت القراءة. اختر الأعمدة إن لزم ثم احفظ.';
+  } catch (err){
+    im.rows = null; im.result = null;
+    ui.msg = 'تعذرت قراءة الملف: ' + err.message;
+  }
+  render();
+}
+
+
+app.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  const a = el.dataset.act;
+  if (a === 'lang'){ ui.lang = ui.lang === 'ar' ? 'en' : 'ar'; localStorage.setItem('pharma_lang', ui.lang); ui.msg = ''; render(); }
+  else if (a === 'home'){ Object.assign(ui, {view:'home', msg:'', confirmDel:false}); render(); }
+  else if (a === 'openCompany'){ Object.assign(ui, {view:'company', cid:el.dataset.id, tab:'drugs', q2:'', msg:'', batchId:null, confirmDel:false}); render(); }
+  else if (a === 'tab'){ ui.tab = el.dataset.tab; ui.msg = ''; render(); }
+  else if (a === 'addCompany') addCompany();
+  else if (a === 'delCompany') deleteCompany();
+  else if (a === 'rollback') rollbackLatest();
+  else if (a === 'stock'){ ui.view = 'stock'; ui.msg = ''; ui.stockConfirm = false; render(); }
+  else if (a === 'stockNext') stockNext();
+  else if (a === 'stockDelete') stockDelete(el.dataset.id);
+  else if (a === 'stockClear') stockClear();
+  else if (a === 'stockPdf') stockPdf();
+  else if (a === 'impRead') impRead();
+  else if (a === 'impAlerts'){ ui.imp.showAlerts = !ui.imp.showAlerts; render(); }
+  else if (a === 'impSave') impSave();
+  else if (a === 'impCancel'){ Object.assign(ui.imp, { file:null, rows:null, labels:null, result:null, showAlerts:false }); ui.msg=''; render(); }
+});
+app.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'newCompany') addCompany();
+});
+app.addEventListener('change', e => {
+  const id = e.target.id, im = ui.imp;
+  if (id === 'impFile'){ im.file = e.target.files[0] || null; im.rows = null; im.result = null; ui.msg = ''; render(); return; }
+  if (id === 'impName'){ im.nameIdx = Number(e.target.value); impEvaluate(); render(); return; }
+  if (id === 'impPrice'){ im.priceIdx = Number(e.target.value); impEvaluate(); render(); return; }
+  if (id === 'impUnit'){ im.unitIdx = Number(e.target.value); impEvaluate(); render(); return; }
+  if (id === 'impCompany'){ im.cid = e.target.value; render(); return; }
+});
+/* ---------- خانة الجرد ---------- */
+const STOCK_KEY = 'pharma_stock';
+const STOCK_FIELDS = ['ID','NAME','UNITE','QUNTITY','PRICE','TOTAL PRICE','EXP DATE'];
+function stockLoad(){ try { const d = JSON.parse(localStorage.getItem(STOCK_KEY)); if (d && Array.isArray(d.items)) return d; } catch(e){} return { items: [] }; }
+function stockSave(d){ try { localStorage.setItem(STOCK_KEY, JSON.stringify(d)); return true; } catch(e){ ui.msg = t('errStorage'); return false; } }
+function stockSorted(items){ return items.slice().sort((a,b) => String(a.id).localeCompare(String(b.id), undefined, { numeric:true })); }
+function stockNum(v){ const n = parseFloat(String(v == null ? '' : v).replace(/,/g,'')); return isNaN(n) ? 0 : n; }
+function stockTotals(items){ return { count: items.length, total: items.reduce((s,it) => s + stockNum(it.total), 0) }; }
+
+function stockView(){
+  const d = stockLoad();
+  const items = stockSorted(d.items);
+  const tot = stockTotals(items);
+  const rows = items.map(it =>
+    '<tr><td>'+esc(it.id)+'</td><td>'+esc(it.name)+'</td><td>'+esc(it.unit||'—')+'</td><td class="num">'+esc(it.qty||'')+'</td>' +
+    '<td class="num">'+fmt(stockNum(it.price))+'</td><td class="num"><b>'+fmt(stockNum(it.total))+'</b></td><td>'+esc(it.exp||'—')+'</td>' +
+    '<td><button class="btn ghost" data-act="stockDelete" data-id="'+esc(it.key)+'">✕</button></td></tr>').join('');
+  return '<div class="top"><button class="btn ghost" data-act="home">'+t('back')+'</button><h1>خانة الجرد</h1>' +
+    '<button class="btn ghost" data-act="lang">'+t('langBtn')+'</button></div>' + msgHtml() +
+    '<div class="card"><h2 style="font-size:1rem">إدخال صنف</h2>' +
+    '<div class="map">' +
+      '<div><label>ID</label><input type="text" id="stkId"></div>' +
+      '<div><label>NAME</label><input type="text" id="stkName"></div>' +
+      '<div><label>UNITE</label><input type="text" id="stkUnit"></div>' +
+      '<div><label>QUNTITY</label><input type="text" id="stkQty" inputmode="decimal"></div>' +
+      '<div><label>PRICE</label><input type="text" id="stkPrice" inputmode="decimal"></div>' +
+      '<div><label>TOTAL PRICE</label><input type="text" id="stkTotal" inputmode="decimal"></div>' +
+      '<div><label>EXP DATE</label><input type="date" id="stkExp"></div>' +
+    '</div>' +
+    '<p class="hint">إذا تركتم TOTAL PRICE فارغاً يُحسب تلقائياً = الكمية × السعر.</p>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="stockNext">الصنف التالي</button></div></div>' +
+    '<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">' +
+      '<div class="stat"><b>'+tot.count+'</b><span>عدد الأصناف</span></div>' +
+      '<div class="stat"><b id="stkSum">'+fmt(tot.total)+'</b><span>مجموع TOTAL PRICE</span></div></div>' +
+    '<div class="card"><div class="row between"><h2 style="font-size:1rem">قائمة الجرد (مرتبة حسب ID)</h2>' +
+      '<div class="row"><button class="btn ghost" data-act="stockPdf">تحميل الجرد PDF</button>' +
+      '<button class="btn danger" data-act="stockClear">مسح الجرد</button></div></div>' +
+      (items.length ? '<div class="scroll tall" style="margin-top:8px"><table><thead><tr>' +
+        STOCK_FIELDS.map(f => '<th>'+f+'</th>').join('') + '<th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<div class="empty">لم تُضف أصناف بعد.</div>') + '</div>';
+}
+
+function stockReadForm(){
+  const v = id => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
+  return { id: v('stkId'), name: v('stkName'), unit: v('stkUnit'), qty: v('stkQty'), price: v('stkPrice'), total: v('stkTotal'), exp: v('stkExp') };
+}
+
+function stockNext(){
+  const f = stockReadForm();
+  if (!f.id || !f.name){ ui.msg = 'ID و NAME إجباريان.'; return render(); }
+  if (f.qty && isNaN(parseFloat(f.qty.replace(/,/g,'')))){ ui.msg = 'QUNTITY يجب أن يكون رقماً.'; return render(); }
+  if (f.price && isNaN(parseFloat(f.price.replace(/,/g,'')))){ ui.msg = 'PRICE يجب أن يكون رقماً.'; return render(); }
+  const total = f.total !== '' ? f.total : String(Math.round(stockNum(f.qty) * stockNum(f.price) * 100) / 100);
+  const d = stockLoad();
+  d.items.push({ key: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2,6), id: f.id, name: f.name, unit: f.unit, qty: f.qty, price: f.price, total, exp: f.exp });
+  if (!stockSave(d)) return render();
+  ui.msg = 'تم حفظ الصنف «' + f.name + '». أدخل الصنف التالي.';
+  render();
+}
+
+function stockDelete(key){
+  const d = stockLoad();
+  d.items = d.items.filter(it => it.key !== key);
+  stockSave(d); ui.msg = 'تم حذف الصنف.'; render();
+}
+
+function stockClear(){
+  if (!ui.stockConfirm){ ui.stockConfirm = true; ui.msg = 'اضغط مسح الجرد مرة أخرى للتأكيد.'; render();
+    setTimeout(() => { if (ui.stockConfirm){ ui.stockConfirm = false; if (ui.view === 'stock') render(); } }, 4000); return; }
+  ui.stockConfirm = false;
+  stockSave({ items: [] }); ui.msg = 'تم مسح الجرد.'; render();
+}
+
+function stockPdfHtml(){
+  const items = stockSorted(stockLoad().items);
+  const tot = stockTotals(items);
+  const cell = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const body = items.map(it => '<tr>' + [it.id, it.name, it.unit, it.qty, it.price, it.total, it.exp].map(x => '<td>'+cell(x)+'</td>').join('') + '</tr>').join('');
+  return '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>خانة الجرد</title>' +
+    '<style>body{color:#000000;font-family:Tahoma,Arial,sans-serif;direction:rtl;padding:18px;font-size:12px}h1{font-size:18px;margin:0 0 4px}' +
+    'p{margin:2px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:4px 6px;text-align:start}' +
+    'th{background:#e8eef5}td.n{text-align:end;direction:ltr}tfoot td{font-weight:bold}</style></head><body>' +
+    '<h1>خانة الجرد</h1><p>عدد الأصناف: '+tot.count+' — مجموع TOTAL PRICE: '+fmt(tot.total)+' — تاريخ الطباعة: '+new Date().toLocaleDateString('ar')+'</p>' +
+    '<table><thead><tr>'+STOCK_FIELDS.map(f => '<th>'+f+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody>' +
+    '<tfoot><tr><td colspan="5">المجموع</td><td class="n">'+fmt(tot.total)+'</td><td></td></tr></tfoot></table></body></html>';
+}
+
+async function stockPdf(){
+  const items = stockLoad().items;
+  if (!items.length){ ui.msg = 'لا توجد أصناف في الجرد لتحميلها.'; return render(); }
+  if (!window.html2canvas || !(window.jspdf && window.jspdf.jsPDF)){
+    ui.msg = 'تعذر تحميل مكتبات إنشاء PDF. تحقق من الاتصال بالإنترنت.'; return render();
+  }
+  ui.msg = 'جارِ إنشاء ملف PDF...'; render();
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:1000px;background:#fff;';
+  const full = stockPdfHtml();
+  const styleTag = (full.match(/<style>[\s\S]*?<\/style>/) || [''])[0];
+  const bodyHtml = full.replace(/^[\s\S]*?<body>/, '').replace(/<\/body>[\s\S]*$/, '');
+  holder.id = 'stkPdfBox';
+  holder.innerHTML = styleTag.replace('body{', '#stkPdfBox{') + bodyHtml;
+  holder.style.fontFamily = 'Tahoma, Arial, sans-serif';
+  holder.style.color = '#000000';
+  const forceBlack = document.createElement('style');
+  forceBlack.textContent = '#stkPdfBox, #stkPdfBox * { color:#000000 !important; opacity:1 !important; font-weight:600; }';
+  holder.prepend(forceBlack);
+  document.body.appendChild(holder);
+  try {
+    const canvas = await html2canvas(holder, { scale: 2, backgroundColor: '#ffffff' });
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageW = 210, pageH = 297, margin = 8;
+    const imgW = pageW - margin * 2;
+    const imgH = canvas.height * imgW / canvas.width;
+    const data = canvas.toDataURL('image/png');
+    let y = margin;
+    let remaining = imgH;
+    let first = true;
+    while (remaining > 0){
+      if (!first) doc.addPage();
+      doc.addImage(data, 'PNG', margin, y - (imgH - remaining), imgW, imgH);
+      remaining -= (pageH - margin * 2);
+      first = false;
+      // تغطية الهامش العلوي بعد الصفحة الأولى
+      if (remaining > 0){ doc.setFillColor(255,255,255); doc.rect(0, 0, pageW, margin, 'F'); doc.rect(0, pageH - margin, pageW, margin, 'F'); }
+    }
+    const stamp = new Date().toISOString().slice(0,10);
+    doc.save('جرد_' + stamp + '.pdf');
+    ui.msg = 'تم تحميل ملف الجرد PDF.';
+  } catch(err){
+    ui.msg = 'تعذر إنشاء ملف PDF: ' + err.message;
+  } finally {
+    holder.remove();
+    render();
+  }
+}
+
+// حساب TOTAL PRICE تلقائياً أثناء الكتابة ما لم يكتب المستخدم قيمته بنفسه
+function stockLiveTotal(){
+  const q = document.getElementById('stkQty'), p = document.getElementById('stkPrice'), tt = document.getElementById('stkTotal');
+  if (!q || !p || !tt) return;
+  if (tt.dataset.manual === '1') return;
+  tt.value = (stockNum(q.value) * stockNum(p.value)) ? String(Math.round(stockNum(q.value) * stockNum(p.value) * 100) / 100) : '';
+}
+
+
+app.addEventListener('input', e => {
+  if (['stkQty','stkPrice'].includes(e.target.id)){ stockLiveTotal(); const sum = document.getElementById('stkSum'); return; }
+  if (e.target.id === 'stkTotal'){ e.target.dataset.manual = e.target.value.trim() ? '1' : ''; return; }
+  if (e.target.classList.contains('issueEdit')){
+    const key=e.target.dataset.issue, field=e.target.dataset.field;
+    const issue=ui.issues.find(x=>x.key===key);
+    if(issue){
+      if(!ui.issueDrafts[key]) ui.issueDrafts[key]={...issue.data};
+      ui.issueDrafts[key][field]=e.target.value;
+    }
+  }
+  if (e.target.id === 'q'){ ui.q = e.target.value; fillHomeResults(); }
+  else if (e.target.id === 'q2'){ ui.q2 = e.target.value; fillDrugs(); }
+});
+
+/* ---------- الشركات ---------- */
+function addCompany(){
+  const input = document.getElementById('newCompany');
+  const name = (input ? input.value : '').trim().replace(/\s+/g,' ');
+  if (!name) return;
+  if (findCompanyByName(name)){ ui.msg = t('companyExists'); render(); return; }
+  const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  state.companies[id] = { id, name, created: Date.now(), drugs: {}, batches: [] };
+  if (saveState()) ui.msg = t('companyAdded');
+  render();
+}
+
+function deleteCompany(){
+  if (!ui.confirmDel){
+    ui.confirmDel = true; render();
+    setTimeout(() => { if (ui.confirmDel){ ui.confirmDel = false; if (ui.view === 'company') render(); } }, 4000);
+    return;
+  }
+  delete state.companies[ui.cid];
+  Object.assign(ui, {view:'home', cid:null, confirmDel:false});
+  if (saveState()) ui.msg = t('companyDeleted');
+  render();
+}
+
+// التراجع عن آخر تحديث لشركة مفتوحة
+function rollbackLatest(){
+  const c = state.companies[ui.cid];
+  const b = c && c.batches[0];
+  if (!b) return;
+  Object.keys(c.drugs).forEach(k => {
+    const d = c.drugs[k];
+    if (d.batch !== b.id) return;
+    if (d.prev == null) delete c.drugs[k];
+    else { d.price = d.prev; d.priceRaw = d.prev; d.prev = null; d.batch = null; }
+  });
+  c.batches.shift();
+  ui.batchId = null;
+  if (saveState()) ui.msg = t('rolledBack');
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
