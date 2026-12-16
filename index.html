@@ -59,6 +59,9 @@ th{color:var(--muted);font-weight:600;font-size:.85rem}
 .map label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
 ul{margin:6px 0;padding-inline-start:20px}
 li{margin:2px 0;font-size:.88rem}
+.mode{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;margin-inline-end:6px}
+.mode.vis{background:#eef2f6;color:#475467}
+.mode.adm{background:#ecfdf3;color:#067647}
 </style>
 </head>
 <body>
@@ -71,6 +74,10 @@ const UNITS = ['tab','tabs','tablet','tablets','cap','caps','capsule','capsules'
 
 const I18N = {
   ar: {
+    modeAdmin:'وضع المشرف', modeVisitor:'وضع الزائر', logout:'تسجيل الخروج',
+    adminOnly:'تحديث الأسعار يتم من قبل المشرف فقط. للتحديث يرجى التواصل مع المشرف.', contactAdmin:'تواصل مع المشرف (واتساب)', adminLogin:'دخول المشرف', adminPanel:'لوحة الإدارة',
+    syncErr:'تعذّر الحفظ في السحابة', notReady:'جارٍ تحميل البيانات من السحابة، حاول بعد لحظات.',
+    migrateTitle:'نقل البيانات المحفوظة على هذا الجهاز إلى السحابة', migrateHint:'هذه البيانات موجودة في متصفح هذا الجهاز فقط. بعد النقل تظهر لكل الزوار وتُدار من لوحة الإدارة.', migrateBtn:'نقل البيانات الآن', migrateDone:'تم إرسال البيانات إلى السحابة.',
     title:'أسعار الأدوية', companiesCount:'عدد الشركات', totalDrugs:'إجمالي الأدوية', lastUpdate:'آخر تحديث',
     searchAll:'ابحث باسم الدواء في جميع الشركات...', companyPh:'اسم الشركة الجديدة', add:'إضافة',
     noCompanies:'لا توجد شركات بعد. أضف شركة يدوياً أولاً، ثم ارفع ملف الأسعار.', drugsCount:'دواء', updatedOn:'آخر تحديث', back:'رجوع',
@@ -110,6 +117,10 @@ const I18N = {
     sectionUnknown:'قسم غير مسمّى', sectionMapTitle:'ربط أقسام الملف بالشركات', sectionMapHint:'اختر الشركة التي تنتمي إليها كل مجموعة في الملف. الأقسام غير المرتبطة لا تُحفظ.', notLinked:'— غير مرتبط —', searchDb:'ابحث في كل قاعدة البيانات', noMappedSections:'لم تُربط أي مجموعة بشركة بعد. اختر الشركة من قائمة ربط الأقسام ثم احفظ.', noChanges:'لا توجد تغييرات جديدة للحفظ.', issueUnmapped:'{s}: القسم غير مرتبط بشركة، ولم تُحفظ أدويته.'
   },
   en: {
+    modeAdmin:'Administrator mode', modeVisitor:'Visitor mode', logout:'Sign out',
+    adminOnly:'Prices are updated by the administrator only. Please contact the administrator to update.', contactAdmin:'Contact the administrator (WhatsApp)', adminLogin:'Administrator login', adminPanel:'Admin panel',
+    syncErr:'Could not save to the cloud', notReady:'Loading data from the cloud, please wait a moment.',
+    migrateTitle:'Move the data saved on this device to the cloud', migrateHint:'This data exists only in this device browser. After moving it, all visitors see it and it is managed from the admin panel.', migrateBtn:'Move the data now', migrateDone:'Data sent to the cloud.',
     title:'Drug Prices', companiesCount:'Companies', totalDrugs:'Total drugs', lastUpdate:'Last update',
     searchAll:'Search drug name across all companies...', companyPh:'New company name', add:'Add',
     noCompanies:'No companies yet. Add a company manually first, then upload a price file.', drugsCount:'drugs', updatedOn:'Updated', back:'Back',
@@ -150,7 +161,8 @@ const I18N = {
 };
 
 /* ---------- الحالة والتخزين ---------- */
-let state = loadState();
+let state = { companies: {} };
+let isAdmin = false, remoteReady = false;
 let ui = { lang: localStorage.getItem('pharma_lang') || 'ar', view:'home', cid:null, tab:'drugs',
   q:'', q2:'', batchId:null, msg:'', confirmDel:false, busy:false,
   fileObj:null, src:null, sel:null, pending:null, pendingFile:'', issues:[], issueDrafts:{}, map:{} };
@@ -167,8 +179,14 @@ function loadState(){
   return { companies: {} };
 }
 function saveState(){
-  try { localStorage.setItem(KEY2, JSON.stringify(state)); return true; }
-  catch(e){ ui.msg = t('errStorage'); return false; }
+  if (!isAdmin){ ui.msg = t('adminOnly'); return false; }
+  if (!remoteReady){ ui.msg = t('notReady'); return false; }
+  if (window.pharmaPersist) window.pharmaPersist(state.companies);
+  return true;
+}
+function needAdmin(){
+  if (isAdmin) return false;
+  ui.msg = t('adminOnly'); render(); return true;
 }
 
 /* ---------- أدوات ---------- */
@@ -250,6 +268,30 @@ function withTimeout(p, ms){
 }
 
 /* ---------- العرض ---------- */
+function addCardHtml(){
+  return '<div class="card"><div class="row">' +
+    '<input type="text" id="newCompany" placeholder="'+t('companyPh')+'">' +
+    '<button class="btn" data-act="addCompany">'+t('add')+'</button></div></div>';
+}
+function visitorNoticeHtml(){
+  return '<div class="card notice-admin"><h2 style="font-size:1rem">'+esc(t('adminOnly'))+'</h2>' +
+    '<div class="row" style="margin-top:8px">' +
+    '<a class="btn" href="https://wa.me/249901133700" target="_blank" rel="noopener">'+esc(t('contactAdmin'))+'</a>' +
+    '<a class="btn ghost" href="../AL-RDWAN/admin.html">'+esc(t('adminLogin'))+'</a></div></div>';
+}
+function localBackup(){
+  try { const v2 = JSON.parse(localStorage.getItem(KEY2)); if (v2 && v2.companies && Object.keys(v2.companies).length) return v2.companies; } catch(e){}
+  try {
+    const v1 = JSON.parse(localStorage.getItem(KEY1));
+    if (v1 && v1.items){ const id = 'c' + Date.now().toString(36); return { [id]: { id, name: 'شركة غير محددة', created: Date.now(), drugs: v1.items, batches: v1.batches || [] } }; }
+  } catch(e){}
+  return null;
+}
+function migrateCardHtml(){
+  return '<div class="card"><h2 style="font-size:1rem">'+esc(t('migrateTitle'))+'</h2><p class="hint">'+esc(t('migrateHint'))+'</p>' +
+    '<button class="btn" data-act="pharmaMigrate">'+esc(t('migrateBtn'))+'</button></div>';
+}
+
 function render(){
   document.documentElement.lang = ui.lang;
   document.documentElement.dir = ui.lang === 'ar' ? 'rtl' : 'ltr';
@@ -265,6 +307,8 @@ function topBar(withBack){
   return '<div class="top">' +
     (withBack ? '<button class="btn ghost" data-act="home">'+t('back')+'</button>' : '<h1>'+t('title')+'</h1>') +
     (withBack ? '' : '<button class="btn" data-act="stock">خانة الجرد</button>') +
+    '<span class="mode '+(isAdmin ? 'adm' : 'vis')+'">'+t(isAdmin ? 'modeAdmin' : 'modeVisitor')+'</span>' +
+    (isAdmin ? '<a class="btn ghost" href="../AL-RDWAN/admin.html">'+t('adminPanel')+'</a><button class="btn ghost" data-act="pharmaLogout">'+t('logout')+'</button>' : '') +
     '<button class="btn ghost" data-act="lang">'+t('langBtn')+'</button></div>';
 }
 
@@ -287,11 +331,9 @@ function homeView(){
     '<div class="card"><h2 style="font-size:1rem">'+t('searchDb')+'</h2><input type="search" id="q" placeholder="'+t('searchAll')+'" value="'+esc(ui.q)+'"></div>' +
     '<div id="homeResults"></div>' +
     msgHtml() +
-    importCardHtml() +
-    '<div class="card"><div class="row">' +
-      '<input type="text" id="newCompany" placeholder="'+t('companyPh')+'">' +
-      '<button class="btn" data-act="addCompany">'+t('add')+'</button>' +
-    '</div></div>' +
+    (isAdmin
+      ? (importCardHtml() + addCardHtml() + (cs.length === 0 && localBackup() ? migrateCardHtml() : ''))
+      : visitorNoticeHtml()) +
     (cs.length ? '<div class="cards">'+cards+'</div>' : '<div class="empty">'+t('noCompanies')+'</div>');
 }
 
@@ -318,7 +360,7 @@ function companyView(){
     '<div class="card"><div class="row between"><div>' +
       '<h2>'+esc(c.name)+'</h2>' +
       '<div class="hint">'+s.count+' '+t('drugsCount')+' · '+t('batchesCount')+': '+s.batches+(s.last ? ' · '+t('updatedOn')+': '+esc(fmtDate(s.last)) : '')+'</div>' +
-    '</div><button class="btn danger" data-act="delCompany">'+(ui.confirmDel ? t('confirmDelete') : t('deleteCompany'))+'</button></div></div>' +
+    '</div>'+(isAdmin ? '<button class="btn danger" data-act="delCompany">'+(ui.confirmDel ? t('confirmDelete') : t('deleteCompany'))+'</button>' : '')+'</div></div>' +
     msgHtml() +
     '<div class="tabs">' + tabs.map(([k,l]) =>
       '<button class="tab '+(ui.tab===k?'active':'')+'" data-act="tab" data-tab="'+k+'">'+t(l)+'</button>').join('') + '</div>' +
@@ -375,7 +417,7 @@ function fillUpdated(){
   const items = Object.values(c.drugs).filter(d => d.batch === bid)
     .sort((a,b) => a.name.localeCompare(b.name, locale()));
   document.getElementById('updCount').textContent = t('updatedCount')+': '+items.length;
-  document.getElementById('rbBox').innerHTML = (bid === c.batches[0].id)
+  document.getElementById('rbBox').innerHTML = (bid === c.batches[0].id && isAdmin)
     ? '<div class="row" style="margin-top:8px"><button class="btn ghost" data-act="rollback">'+t('rollback')+'</button><span class="hint">'+t('rollbackHint')+'</span></div>' : '';
   document.getElementById('updBody').innerHTML = items.map(d =>
     '<tr><td>'+esc(d.name)+'</td><td>'+esc(d.unit||'—')+'</td>' +
@@ -528,6 +570,7 @@ function impEvaluate(){
 }
 
 function impSave(){
+  if (needAdmin()) return;
   const im = ui.imp;
   if (!im.result || !im.result.items.length){ ui.msg = 'لا توجد أدوية صالحة للحفظ.'; return render(); }
   const c = state.companies[im.cid];
@@ -594,6 +637,7 @@ function impRestoreFile(){
 }
 
 async function impRead(){
+  if (needAdmin()) return;
   const im = ui.imp;
   if (!im.file) return;
   ui.msg = 'جارِ قراءة الملف...'; render();
@@ -617,6 +661,14 @@ app.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const a = el.dataset.act;
+  if (a === 'pharmaLogout'){ if (window.pharmaSignOut) window.pharmaSignOut(); return; }
+  if (a === 'pharmaMigrate'){
+    if (needAdmin()) return;
+    const b = localBackup();
+    if (b){ window.pharmaMigrate(b); ui.msg = t('migrateDone'); }
+    render(); return;
+  }
+  if (['addCompany','delCompany','rollback','impRead','impSave','impCancel'].includes(a) && needAdmin()) return;
   if (a === 'lang'){ ui.lang = ui.lang === 'ar' ? 'en' : 'ar'; localStorage.setItem('pharma_lang', ui.lang); ui.msg = ''; render(); }
   else if (a === 'home'){ Object.assign(ui, {view:'home', msg:'', confirmDel:false}); render(); }
   else if (a === 'openCompany'){ Object.assign(ui, {view:'company', cid:el.dataset.id, tab:'drugs', q2:'', msg:'', batchId:null, confirmDel:false}); render(); }
@@ -724,7 +776,7 @@ function stockPdfHtml(){
   const cell = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   const body = items.map(it => '<tr>' + [it.id, it.name, it.unit, it.qty, it.price, it.total, it.exp].map(x => '<td>'+cell(x)+'</td>').join('') + '</tr>').join('');
   return '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>خانة الجرد</title>' +
-    '<style>body{font-family:Tahoma,Arial,sans-serif;direction:rtl;padding:18px;font-size:12px}h1{font-size:18px;margin:0 0 4px}' +
+    '<style>body{color:#000000;font-family:Tahoma,Arial,sans-serif;direction:rtl;padding:18px;font-size:12px}h1{font-size:18px;margin:0 0 4px}' +
     'p{margin:2px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:4px 6px;text-align:start}' +
     'th{background:#e8eef5}td.n{text-align:end;direction:ltr}tfoot td{font-weight:bold}</style></head><body>' +
     '<h1>خانة الجرد</h1><p>عدد الأصناف: '+tot.count+' — مجموع TOTAL PRICE: '+fmt(tot.total)+' — تاريخ الطباعة: '+new Date().toLocaleDateString('ar')+'</p>' +
@@ -747,6 +799,10 @@ async function stockPdf(){
   holder.id = 'stkPdfBox';
   holder.innerHTML = styleTag.replace('body{', '#stkPdfBox{') + bodyHtml;
   holder.style.fontFamily = 'Tahoma, Arial, sans-serif';
+  holder.style.color = '#000000';
+  const forceBlack = document.createElement('style');
+  forceBlack.textContent = '#stkPdfBox, #stkPdfBox * { color:#000000 !important; opacity:1 !important; font-weight:600; }';
+  holder.prepend(forceBlack);
   document.body.appendChild(holder);
   try {
     const canvas = await html2canvas(holder, { scale: 2, backgroundColor: '#ffffff' });
@@ -804,6 +860,7 @@ app.addEventListener('input', e => {
 
 /* ---------- الشركات ---------- */
 function addCompany(){
+  if (needAdmin()) return;
   const input = document.getElementById('newCompany');
   const name = (input ? input.value : '').trim().replace(/\s+/g,' ');
   if (!name) return;
@@ -815,6 +872,7 @@ function addCompany(){
 }
 
 function deleteCompany(){
+  if (needAdmin()) return;
   if (!ui.confirmDel){
     ui.confirmDel = true; render();
     setTimeout(() => { if (ui.confirmDel){ ui.confirmDel = false; if (ui.view === 'company') render(); } }, 4000);
@@ -828,6 +886,7 @@ function deleteCompany(){
 
 // التراجع عن آخر تحديث لشركة مفتوحة
 function rollbackLatest(){
+  if (needAdmin()) return;
   const c = state.companies[ui.cid];
   const b = c && c.batches[0];
   if (!b) return;
@@ -843,7 +902,91 @@ function rollbackLatest(){
   render();
 }
 
+window.pharmaApply = function(companies){
+  remoteReady = true;
+  const same = JSON.stringify(state.companies) === JSON.stringify(companies);
+  state = { companies };
+  if (!same) render();
+};
+window.pharmaAdmin = function(ok){ isAdmin = !!ok; render(); };
+window.pharmaError = function(err){ ui.msg = t('syncErr') + ' (' + ((err && err.code) || 'error') + ')'; render(); };
+
 render();
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAVdMMnbuIy6vD-_NzGu7T40HekZjAipFI",
+  authDomain: "al--rdwan.firebaseapp.com",
+  projectId: "al--rdwan",
+  storageBucket: "al--rdwan.firebasestorage.app",
+  messagingSenderId: "152967336180",
+  appId: "1:152967336180:web:6e3a4834a584700ddb0ea1"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+
+/* What the cloud holds for each company; used to write only what changed */
+const lastSaved = {};
+let adminPerm = null;
+const canWrite = () => !!adminPerm && (adminPerm.role === "owner" || adminPerm.permissions?.pharmacy === true);
+
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === "object") {
+    const o = {};
+    Object.keys(v).sort().forEach(k => { if (k !== "" && v[k] !== undefined) o[k] = canon(v[k]); });
+    return o;
+  }
+  return v;
+}
+/* Cloud copy of a company: keeps each document well below Firestore's 1 MiB limit */
+function forCloud(c) {
+  const copy = canon(JSON.parse(JSON.stringify(c)));
+  copy.batches = (copy.batches || []).slice(0, 20).map(b => ({ ...b, changes: (b.changes || []).slice(0, 150) }));
+  return copy;
+}
+
+window.pharmaPersist = function (companies) {
+  if (!canWrite()) { window.pharmaError({ code: "permission-denied" }); return; }
+  const seen = new Set();
+  Object.keys(companies).forEach(cid => {
+    seen.add(cid);
+    const data = forCloud(companies[cid]);
+    const json = JSON.stringify(data);
+    if (lastSaved[cid] === json) return;
+    lastSaved[cid] = json;
+    setDoc(doc(db, "pharmacy_companies", cid), data).catch(err => { delete lastSaved[cid]; window.pharmaError(err); });
+  });
+  Object.keys(lastSaved).forEach(cid => {
+    if (seen.has(cid)) return;
+    delete lastSaved[cid];
+    deleteDoc(doc(db, "pharmacy_companies", cid)).catch(err => window.pharmaError(err));
+  });
+};
+window.pharmaMigrate = companies => window.pharmaPersist(companies);
+window.pharmaSignOut = () => signOut(auth);
+
+/* Everyone (visitors and staff) receives the prices live */
+onSnapshot(collection(db, "pharmacy_companies"), snap => {
+  const companies = {};
+  snap.forEach(d => { companies[d.id] = d.data(); lastSaved[d.id] = JSON.stringify(forCloud(d.data())); });
+  Object.keys(lastSaved).forEach(cid => { if (!companies[cid]) delete lastSaved[cid]; });
+  window.pharmaApply(companies);
+}, err => window.pharmaError(err));
+
+/* The administrator is the signed-in user with the pharmacy permission (same sign-in as the admin panel) */
+onAuthStateChanged(auth, async user => {
+  adminPerm = null;
+  if (user) {
+    try { const s = await getDoc(doc(db, "Admin", user.uid)); if (s.exists()) adminPerm = s.data(); } catch (e) {}
+  }
+  window.pharmaAdmin(canWrite());
+});
 </script>
 </body>
 </html>
